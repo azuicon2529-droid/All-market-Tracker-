@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ALL MARKET Tracker</title>
+<meta name="theme-color" content="#0f172a" />
+<style>
+  :root{--bg:#f3f4f6;--card:#fff;--ink:#0f172a;--muted:#64748b;--green:#15803d;--red:#b91c1c;--blue:#1d4ed8;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink)}
+  header{background:#0f172a;color:#fff;padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+  header h1{margin:0;font-size:17px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tab{border:0;background:#1e293b;color:#e2e8f0;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+  .tab.active{background:#2563eb;color:#fff;font-weight:600}
+  main{max-width:920px;margin:14px auto;padding:0 12px 48px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .card{background:var(--card);border-radius:12px;padding:12px;border-left:5px solid var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .label{font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700}
+  .val{font-size:20px;font-weight:800;margin-top:4px}
+  .row{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-left:5px solid #15803d}
+  .badge{padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700}
+  .pass{background:#dcfce7;color:var(--green)}
+  .fail{background:#fee2e2;color:var(--red)}
+  input,select,button{padding:7px 9px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px}
+  button.primary{background:#0f172a;color:#fff;border:0;cursor:pointer}
+  .panel{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px}
+  .notif{font-size:12px;padding:8px 10px;border-radius:8px;background:#eff6ff;color:#1e3a8a;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ALL MARKET Tracker</h1>
+  <div class="tabs">
+    <button class="tab active" data-tab="today">Today</button>
+    <button class="tab" data-tab="yesterday">Yesterday</button>
+    <button class="tab" data-tab="older">Older</button>
+    <button class="tab" data-tab="rules">Pool Rules</button>
+    <button class="tab" data-tab="backup">Backup</button>
+  </div>
+</header>
+<main>
+  <div class="grid">
+    <div class="card"><div class="label">Base Bid (₹)</div><input id="baseBid" type="number" value="5" style="width:100%;margin-top:6px"></div>
+    <div class="card"><div class="label">Step Mult (2x–6x)</div><input id="stepMult" type="number" step="1" min="1" max="10" value="3" style="width:100%;margin-top:6px"></div>
+    <div class="card"><div class="label">Payout Rate</div><input id="payout" type="number" value="9" style="width:100%;margin-top:6px"></div>
+    <div class="card" style="border-left-color:#15803d"><div class="label">Safe Play Target</div><input id="target" type="number" value="1000" style="width:100%;margin-top:6px"></div>
+  </div>
+
+  <div class="panel" id="safeBanner">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <div><strong id="safeStatus">SAFE PLAY: ACTIVE</strong> — <span id="safeDetail"></span></div>
+      <button class="primary" id="enableNotifBtn">Enable Alerts</button>
+    </div>
+    <div id="alertsBox"></div>
+  </div>
+
+  <div class="panel" id="entryForm">
+    <strong>Add / Log Entry</strong>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+      <input id="entryDate" type="date">
+      <select id="entryMarket">
+        <option>Sridevi</option><option>Time</option><option>Madhur</option>
+        <option>Milan</option><option>Rajdhani</option><option>Kalyan</option>
+      </select>
+      <select id="entrySide"><option>Open</option><option>Close</option></select>
+      <input id="entryStep" type="number" min="1" max="6" value="1" style="width:72px" placeholder="Step">
+      <select id="entryStatus"><option>PASS</option><option>FAIL</option></select>
+      <button class="primary" id="addEntryBtn">Save Entry</button>
+    </div>
+  </div>
+
+  <div id="listArea"></div>
+
+  <div class="panel" id="backupPanel" style="display:none">
+    <strong>Backup & Restore (JSON)</strong><br><br>
+    <button class="primary" id="exportBtn">Export JSON</button>
+    <input type="file" id="importFile" accept=".json">
+  </div>
+</main>
+<script>
+const KEY = 'all_market_tracker_v1';
+const todayStr = new Date().toISOString().slice(0,10);
+const yestStr = new Date(Date.now()-86400000).toISOString().slice(0,10);
+document.getElementById('entryDate').value = todayStr;
+
+let state = JSON.parse(localStorage.getItem(KEY) || 'null') || {
+  settings:{baseBid:5,stepMult:3,lagatMult:6,payout:9,target:1000},
+  entries:[
+    {id:1,date:todayStr,market:'Sridevi',side:'Open',step:1,status:'FAIL'},
+    {id:2,date:todayStr,market:'Sridevi',side:'Close',step:2,status:'PASS'}
+  ],
+  alerts:['App ready. Add entries to track Safe Play ₹1,000 target.']
+};
+let activeTab = 'today';
+
+function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
+function calcRow(e){
+  const {baseBid,stepMult,lagatMult,payout} = state.settings;
+  const bid = baseBid * Math.pow(stepMult, Math.max(0,(e.step||1)-1));
+  const recentLagat = bid * lagatMult;
+  const win = e.status === 'PASS' ? bid * payout : 0;
+  const net = e.status === 'PASS' ? win - recentLagat : -recentLagat;
+  return {bid,recentLagat,win,net};
+}
+function notify(msg){
+  state.alerts.unshift(new Date().toLocaleTimeString()+' — '+msg);
+  state.alerts = state.alerts.slice(0,12);
+  if('Notification' in window && Notification.permission === 'granted'){
+    new Notification('ALL MARKET Tracker', {body:msg});
+  }
+}
+function render(){
+  baseBid.value = state.settings.baseBid;
+  stepMult.value = state.settings.stepMult;
+  payout.value = state.settings.payout;
+  target.value = state.settings.target;
+  backupPanel.style.display = activeTab === 'backup' ? 'block' : 'none';
+  entryForm.style.display = (activeTab === 'rules' || activeTab === 'backup') ? 'none' : 'block';
+
+  const filtered = state.entries.filter(e=>{
+    if(activeTab==='today') return e.date===todayStr;
+    if(activeTab==='yesterday') return e.date===yestStr;
+    if(activeTab==='older') return e.date!==todayStr && e.date!==yestStr;
+    return false;
+  });
+
+  let cum = 0, hitStep = '—';
+  const listArea = document.getElementById('listArea');
+  listArea.innerHTML = '';
+  if(activeTab === 'rules'){
+    listArea.innerHTML = `<div class="panel"><strong>Pool Rules</strong><p>Lagat Multiplier: ${state.settings.lagatMult}x | Step Multiplier editable (2x–6x) | Payout: ${state.settings.payout}x</p></div>`;
+  } else {
+    filtered.forEach(e=>{
+      const c = calcRow(e);
+      cum += c.net;
+      if(hitStep==='—' && cum >= state.settings.target) hitStep = e.step;
+      const div = document.createElement('div');
+      div.className = 'row';
+      div.innerHTML = `<div><strong>${e.market}</strong> (${e.side}) · Step ${e.step} · ${e.date}<br><small>Bid ₹${c.bid} · Lagat ₹${c.recentLagat}</small></div>
+        <div><span class="badge ${e.status==='PASS'?'pass':'fail'}">${e.status}</span> <strong>₹${c.net}</strong> (Cum ₹${cum})</div>`;
+      listArea.appendChild(div);
+    });
+  }
+  const hit = cum >= state.settings.target;
+  safeStatus.textContent = hit ? 'SAFE PLAY: STOP (TARGET HIT)' : 'SAFE PLAY: ACTIVE';
+  safeStatus.style.color = hit ? '#15803d' : '#b91c1c';
+  safeDetail.textContent = `Cum P&L: ₹${cum} / Target: ₹${state.settings.target} · Step at Target Hit: ${hitStep}`;
+  alertsBox.innerHTML = state.alerts.slice(0,4).map(a=>`<div class="notif">${a}</div>`).join('');
+  save();
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); activeTab = b.dataset.tab; render();
+});
+['baseBid','stepMult','payout','target'].forEach(id=>{
+  document.getElementById(id).onchange = e=>{
+    state.settings[id==='payout'?'payout':id] = Number(e.target.value)||0;
+    notify(`Updated ${id} to ${e.target.value}`); render();
+  };
+});
+addEntryBtn.onclick = ()=>{
+  const e = {
+    id:Date.now(), date:entryDate.value||todayStr, market:entryMarket.value,
+    side:entrySide.value, step:Number(entryStep.value)||1, status:entryStatus.value
+  };
+  state.entries.push(e);
+  const c = calcRow(e);
+  notify(`${e.market} ${e.side} Step ${e.step}: ${e.status} (Net ₹${c.net})`);
+  render();
+};
+enableNotifBtn.onclick = async ()=>{
+  if('Notification' in window){
+    const p = await Notification.requestPermission();
+    notify('Notification permission: '+p); render();
+  }
+};
+exportBtn.onclick = ()=>{
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'all-market-backup.json'; a.click();
+};
+importFile.onchange = ev=>{
+  const f = ev.target.files[0]; if(!f) return;
+  const r = new FileReader(); r.onload = ()=>{ state = JSON.parse(r.result); render(); }; r.readAsText(f);
+};
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+render();
+</script>
+</body>
+</html>
